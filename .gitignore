@@ -49,4 +49,4 @@ bin/
 *.log
 *.txt
 
-/.idea/
+.idea/
