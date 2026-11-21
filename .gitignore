@@ -41,3 +41,8 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+.jif
+.png
+.bmp
+.jpg
