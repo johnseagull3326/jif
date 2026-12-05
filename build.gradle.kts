@@ -12,6 +12,7 @@ version = "1.2"
 
 repositories {
     mavenCentral()
+    mavenLocal()
 }
 val junitVersion = "5.12.1"
 
@@ -32,12 +33,14 @@ application {
 
 javafx {
     version = "21.0.6"
-    modules = listOf("javafx.controls", "javafx.fxml")
+    modules = listOf("javafx.controls", "javafx.fxml","javafx.swing")
 }
 
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter-api:${junitVersion}")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:${junitVersion}")
+    implementation("johnseagull:figmanager:3.0")
+    implementation("com.google.code.gson:gson:2.11.0")
 }
 
 tasks.withType<Test> {

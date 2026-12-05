@@ -26,27 +26,7 @@ public class ErrorController {
         Platform.exit();
     }
     public void retry(MouseEvent mouseEvent) {
-        info.setText("But it refused.");
 
-        PauseTransition reset = new PauseTransition(Duration.seconds(0.4));
-        reset.setOnFinished(event -> {
-            Platform.runLater(()->{
-                Stage stage = JifApplication.s;
-                stage.hide();
-                FXMLLoader fxmlLoader = new FXMLLoader(JifApplication.class.getResource("jif-view.fxml"));
-                try {
-                    Scene scene = new Scene(fxmlLoader.load(), 685, 513);
-                    stage.setTitle("JIF encoder / decoder");
-                    stage.setScene(scene);
-                    stage.show();
-                    stage.setResizable(false);
-
-                } catch (IOException ex) {
-                    ex.printStackTrace();
-                }
-            });
-        });
-        reset.play();
 
     }
 }

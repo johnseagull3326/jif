@@ -2,8 +2,10 @@ package johnseagull.jif;
 
 import javafx.application.Platform;
 import javafx.concurrent.Task;
+import javafx.embed.swing.SwingFXUtils;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Point2D;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -18,12 +20,12 @@ import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.transform.Scale;
 import javafx.stage.Stage;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.*;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -35,6 +37,7 @@ public class AppController {
     public List<List<Byte>> valueBuffer = new ArrayList<List<Byte>>();
     public List<List<Byte>> satBuffer = new ArrayList<>();
     public List<List<Byte>> hueBuffer = new ArrayList<List<Byte>>();
+
     public Canvas canvas;
     public TextField path;
     public Button encode;
@@ -60,18 +63,21 @@ public class AppController {
     private double scal_max = 10.0;
     private double zom = 1.1;
 
+    private final Scale canvasZom = new Scale(1, 1, 0, 0);
+
     @FXML
     public void initialize() {
-        setupZom();
+        setupZoom();
         setupPanning();
+        canvas.getTransforms().add(canvasZom);
     }
-
     private void setupPanning() {
         Rectangle clipRect = new Rectangle();
         clipRect.widthProperty().bind(viewport.widthProperty());
         clipRect.heightProperty().bind(viewport.heightProperty());
         viewport.setClip(clipRect);
-        canvas.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+
+        viewport.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             if (event.isPrimaryButtonDown()) {
                 lastMouseX = event.getSceneX();
                 lastMouseY = event.getSceneY();
@@ -80,53 +86,35 @@ public class AppController {
 
         viewport.addEventFilter(MouseEvent.MOUSE_DRAGGED, event -> {
             if (event.isPrimaryButtonDown()) {
-                double deltaX = event.getSceneX() - lastMouseX;
-                double deltaY = event.getSceneY() - lastMouseY;
-
-                canvas.setTranslateX(canvas.getTranslateX() + deltaX);
-                canvas.setTranslateY(canvas.getTranslateY() + deltaY);
-
+                canvas.setTranslateX(canvas.getTranslateX() + event.getSceneX() - lastMouseX);
+                canvas.setTranslateY(canvas.getTranslateY() + event.getSceneY() - lastMouseY);
                 lastMouseX = event.getSceneX();
                 lastMouseY = event.getSceneY();
-
                 event.consume();
             }
         });
-
     }
 
-    private void setupZom() {
-        canvas.addEventFilter(ScrollEvent.SCROLL, event -> {
+    private void setupZoom() {
+        viewport.addEventFilter(ScrollEvent.SCROLL, event -> {
             if (event.getDeltaY() == 0) return;
+            Point2D c = canvas.sceneToLocal(event.getSceneX(), event.getSceneY());
 
-            double scaleFactor = (event.getDeltaY() > 0) ? zom : (1 / zom);
-            double currentScale = canvas.getScaleX();
-            double newScale = Math.clamp(currentScale * scaleFactor, scal_min, scal_max);
-            canvas.setScaleX(newScale);
-            canvas.setScaleY(newScale);
+            double factor = Math.pow(1.0015, event.getDeltaY());
+            zom = Math.clamp(zom * factor, scal_min, scal_max);
+            canvasZom.setX(zom);
+            canvasZom.setY(zom);
+
+            Point2D after = canvas.localToScene(c);
+            canvas.setTranslateX(canvas.getTranslateX() + event.getSceneX() - after.getX());
+            canvas.setTranslateY(canvas.getTranslateY() + event.getSceneY() - after.getY());
 
             event.consume();
+
+
         });
     }
 
-    private byte[] decomp(byte[] input) {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-
-        for (int i = 0; i < input.length; i++) {
-            if ((input[i] & 0xFF) == 0xFF) {
-                byte v = input[i + 1];
-                int run = input[i + 2] & 0xFF;
-
-                for (int j = 0; j < run; j++) {
-                    output.write(v);
-                }
-                i += 2;
-            } else {
-                output.write(input[i]);
-            }
-        }
-        return output.toByteArray();
-    }
 
     @FXML
     protected void onLoadClick() {
@@ -141,7 +129,8 @@ public class AppController {
         System.out.println("load image: " + path.getText().replace("\"", ""));
         int w = 0;
         int h = 0;
-
+        canvas.setWidth(Math.min(image.getWidth(), 2000));
+        canvas.setHeight(Math.min(image.getHeight(),2000));
         if (image.getWidth() > canvas.getWidth() || image.getHeight() > canvas.getHeight() || image.getWidth() < canvas.getWidth() || image.getHeight() < canvas.getHeight()) {
             w = (int) canvas.getWidth();
             float wr = (float) (w / image.getWidth());
@@ -150,7 +139,7 @@ public class AppController {
 
         gc.drawImage(image, 0, 0, w, h);
         if (image.getWidth() == 0 || image.getHeight() == 0) {
-            throwError(new Exception("Invalid Format"));
+            throwError(new Exception("Invalid Format"),"Occurred while loading file");
         }
     }
 
@@ -161,6 +150,7 @@ public class AppController {
         try {
             q = Integer.parseInt(quality.getText());
         } catch (NumberFormatException e) {
+            //I have an exception, your argument is invalid.
             System.out.println("Invalid quality");
             return;
         }
@@ -176,241 +166,45 @@ public class AppController {
 
         canvas.getGraphicsContext2D().clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
         int finalC = c;
+        File source = new File(path.getText().replace("\"", ""));
+        File out = new File(source.getParentFile(), source.getName().replaceFirst("\\.[^.]+$", "") + ".jif");
         Task<Boolean> encode = new Task<>() {
             @Override
             protected Boolean call() throws Exception {
-                WritableImage temp = new WritableImage(w, h);
-                updateValue(true);
-                updateMessage("Preparing...\nCreating working cache");
-                valueBuffer.clear();
-                hueBuffer.clear();
-                satBuffer.clear();
-                int p = 0;
-                int pmax = ((h * w + (((h / q) * (w / q)) * q))) + h * w;
-                updateMessage("Copying pixel data...");
-
-                File source = new File(path.getText().replace("\"", ""));
-                File out = new File(source.getParentFile(), source.getName().replaceFirst("\\.[^.]+$", "") + ".jif");
                 try (FileOutputStream fos = new FileOutputStream(out)) {
-                    int hrs = 16;
-                    int vs = h * w;
-                    int hs = (h / q) * (w / q);
-                    int ss = (h / q) * (w / q);
-                    byte[] buffer = new byte[hrs + vs + hs + ss];
-
-                    buffer[0] = 0x4a;
-                    buffer[1] = 0x55;
-                    buffer[2] = 0x44;
-                    buffer[3] = 0x03;
-
-                    short iw = (short) w;
-                    short ih = (short) h;
-                    buffer[4] = (byte) (iw >> 8);
-                    buffer[5] = (byte) (iw);
-                    buffer[6] = (byte) (ih >> 8);
-                    buffer[7] = (byte) (ih);
-                    buffer[8] = (byte) q;
-                    buffer[9] = (byte) finalC;
-                    buffer[10] = (byte) Integer.parseInt(maxrle.getText());
-                    if (fancyCEE.isSelected()) {
-                        buffer[11] = (byte) 0x01;
-                    }
-                    int pos = 16;
-                    for (int y = 0; y < h; y++) {
-                        int finalY = y;
-                        for (int x = 0; x < w; x++) {
-                            buffer[pos++] = (byte) (pr.getColor(x, y).getBrightness() * 254.0);
-                            p++;
-                            if (p % 128 == 0) {
-                                updateProgress(p, pmax);
-                            }
+                    fos.write(Jif.encode(SwingFXUtils.fromFXImage(image, null), w, h, q, hue.isSelected(), finalC, fancyCEE.isSelected(), Integer.parseInt(maxrle.getText()), new Jif.CodecInterface() {
+                        @Override
+                        public void progressNumbers(int p, int pmax) {
+                            updateProgress(p, pmax);
                         }
-                        Platform.runLater(() -> {
-                            for (int tx = 0; tx < w; tx++) {
-                                temp.getPixelWriter().setColor(tx, finalY, Color.grayRgb(buffer[(finalY * w) + tx] & 0xFF));
-                            }
-                        });
-                        requestDraw(temp);
-                    }
-                    for (int j = 0; j < h / q; j++) {
-                        int y = j * q;
-                        for (int i = 0; i < w / q; i++) {
-                            int x = i * q;
-                            try {
-                                if (hue.isSelected()) {
-                                    double cy = 0;
-                                    double cx = 0;
-                                    for (int iy = y; iy < y + q; iy++) {
-                                        for (int ix = x; ix < x + q; ix++) {
-                                            Color col = pr.getColor(ix, iy);
-                                            double r = Math.toRadians(col.getHue());
-                                            double w = col.getSaturation();
-                                            cy += w * Math.sin(r);
-                                            cx += w * Math.cos(r);
-                                        }
-                                    }
-                                    double v = Math.toDegrees(Math.atan2(cy, cx));
-                                    if (v < 0) v += 360;
-                                    buffer[pos++] = (byte) (v * (255.0 / 360.0));
-                                } else {
-                                    buffer[pos++] = (byte) (pr.getColor(x, y).getHue() * (255.0 / 360.0));
-                                }
-                            } catch (Exception ex) {
-                                buffer[pos++] = buffer[pos - 1];
-                            }
-                            p++;
-                            if (p % 128 == 0) {
-                                updateProgress(p, pmax);
-                            }
+                        @Override
+                        public void progressText(String m) {
+                            updateMessage(m);
                         }
-                        int finalPos = pos;
-                        int row = finalPos - (w / q - 1);
-                        Platform.runLater(() -> {
-                            for (int tx = 0; tx < w; tx++) {
-                                int sample = row + (tx / q);
-                                int val = 16 + y * w + tx;
-                                temp.getPixelWriter().setColor(tx, y, Color.hsb((buffer[sample] & 0xFF) * (360.0 / 255.0), 1, (double) (buffer[val] & 0xFF) / 255));
-                            }
-                        });
-                        requestDraw(temp);
-                    }
-                    for (int j = 0; j < h / q; j++) {
-                        int y = j * q;
-                        for (int i = 0; i < w / q; i++) {
-                            int x = i * q;
-                            try {
-                                if (sat.isSelected()) {
-                                    int sum = 0;
-                                    for (int iy = y; iy < y + q; iy++) {
-                                        for (int ix = x; ix < x + q; ix++) {
-                                            Color col = pr.getColor(ix, iy);
-                                            sum+=(int) (col.getSaturation() * 254.0);
-                                        }
-                                    }
-                                    buffer[pos++] = (byte) (sum / (q*q));
-                                } else {
-                                    buffer[pos++] = (byte) (pr.getColor(x, y).getSaturation() * 254.0);
-                                }
-                            } catch (Exception ex) {
-                                buffer[pos++] = buffer[pos - 1];
-                            }
-                            p++;
-                            if (p % 128 == 0) {
-                                updateProgress(p, pmax);
-                            }
+                        @Override
+                        public void working(boolean w) {
+                            updateValue(w);
                         }
-                        int finalPos = pos;
-                        int row = finalPos - (w / q);
-                        Platform.runLater(() -> {
-                            Color recovery = Color.GREEN;
-                            for (int ty = y; ty < y + q; ty++) {
-                                for (int tx = 0; tx < w; tx++) {
-                                    int sample = row + (tx / q);
-                                    int val = 16 + y * w + tx;
-
-                                    try {
-                                        recovery = Color.hsb((buffer[sample - ss] & 0xFF) * (360.0 / 255.0), (double) (buffer[sample] & 0xFF) / 255, (double) (buffer[val] & 0xFF) / 255);
-
-                                    } catch (Exception ignore) {
-                                    }
-                                    temp.getPixelWriter().setColor(tx, ty, recovery);
-                                }
-                            }
-                        });
-                        requestDraw(temp);
-                    }
-                    updateMessage("Compressing...");
-                    boolean doCEE = (finalC != 0);
-                    updateProgress(-1, 0);
-                    int e;
-                    try {
-                        e = Integer.parseInt(maxrle.getText());
-                    } catch (Exception ex) {
-                        e = 0;
-                    }
-
-                    updateMessage("Compressing...\nPreparing...");
-                    ByteArrayOutputStream output = new ByteArrayOutputStream();
-
-                    int vStart = 16;
-                    int hStart = vStart + w * h;
-                    int sStart = hStart + (w / q) * (h / q);
-                    for (int i = 0; i < buffer.length; i++) {
-                        updateProgress(i, buffer.length);
-                        updateMessage("Compressing...\n" + i + "/" + buffer.length + " Bytes");
-
-                        int run = 1;
-                        if (i > 15) {
-                            if (!doCEE) {
-                                while (i + run < buffer.length && buffer[i + run] == buffer[i] && run < e) {
-                                    run++;
-                                }
-                            } else {
-                                while (i + run < buffer.length && Math.abs(buffer[i + run] - buffer[i]) <= finalC && run < e) {
-                                    run++;
-                                }
-
-                            }
+                        @Override
+                        public void canvasUpdate(BufferedImage img) {
+                            requestDraw(SwingFXUtils.toFXImage(img, null));
                         }
-                        if (run >= 3) {
-                            byte old;
-                            if (fancyCEE.isSelected()) {
-                                List<Byte> pixels = new ArrayList<>();
-                                for (int j = i; j < i + run; j++) {
-                                    pixels.add(buffer[j]);
-                                }
-                                if (i > hStart && i < sStart) {
-                                    double cx = 0.0;
-                                    double cy = 0.0;
-                                    for (Byte b : pixels) {
-                                        cy += Math.sin(Math.toRadians((b & 0xff) * (360.0 / 255.0)));
-                                        cx += Math.cos(Math.toRadians((b & 0xff) * (360.0 / 255.0)));
-                                    }
-                                    double v = Math.toDegrees(Math.atan2(cy, cx));
-                                    if (v < 0) v += 360;
-                                    old = (byte) (v * (255.0 / 360.0));
-                                } else {
-                                    long sum = 0;
-                                    for (Byte b : pixels) {
-                                        sum += Byte.toUnsignedInt(b);
-                                    }
-                                    double avg = (double) sum / pixels.size();
-
-                                    old = (byte) avg;
-                                }
-                            } else {
-                                old = buffer[i];
-                            }
-                            output.write((byte) 0xff);
-                            output.write(old);
-                            output.write((byte) run);
-
-                            i += run - 1;
-                        } else if (buffer[i] == (byte) 0xff) {
-                            output.write((byte) 0xfe);
-                        } else {
-                            output.write(buffer[i]);
+                        @Override
+                        public void error(Exception err, String extra) {
+                            throwError(err, extra);
                         }
-                    }
-                    byte[] footer = new byte[36];
-                    footer[0] = 0x4a;
-                    footer[1] = 0x45;
-                    footer[2] = 0x4e;
-                    footer[3] = 0x44;
-                    output.write(footer);
-                    updateMessage("Writing to file...");
-                    fos.write(output.toByteArray());
-                    updateMessage("Done");
+                        @Override
+                        public void finish() {
+                            Platform.runLater(() -> {
+                                onDecodeClick(out.getPath());
+                            });
+                        }
+                    }));
                 } catch (Exception ex) {
                     System.err.println("smth done messed up");
                     System.err.println(Arrays.toString(ex.getStackTrace()));
-                    throwError(ex);
-                    throw ex;
+                    throwError(ex,"");
                 }
-                onDecodeClick(out.getPath());
-                p = pmax;
-                updateProgress(p, pmax);
-                updateValue(false);
                 return null;
             }
         };
@@ -421,6 +215,251 @@ public class AppController {
         p1.visibleProperty().unbind();
         p1.visibleProperty().bind(encode.valueProperty());
         new Thread(encode).start();
+//        Task<Boolean> encode = new Task<>() {
+//            @Override
+//            protected Boolean call() throws Exception {
+//                WritableImage temp = new WritableImage(w, h);
+//                updateValue(true);
+//                updateMessage("Preparing...\nCreating working cache");
+//                valueBuffer.clear();
+//                hueBuffer.clear();
+//                satBuffer.clear();
+//                int p = 0;
+//                int pmax = ((h * w + (((h / q) * (w / q)) * q))) + h * w;
+//                updateMessage("Copying pixel data...");
+//
+//                File source = new File(path.getText().replace("\"", ""));
+//                File out = new File(source.getParentFile(), source.getName().replaceFirst("\\.[^.]+$", "") + ".jif");
+//                try (FileOutputStream fos = new FileOutputStream(out)) {
+//                    int hrs = 16;
+//                    int vs = h * w;
+//                    int hs = (h / q) * (w / q);
+//                    int ss = (h / q) * (w / q);
+//                    byte[] buffer = new byte[hrs + vs + hs + ss];
+//
+//                    buffer[0] = 0x4a;
+//                    buffer[1] = 0x55;
+//                    buffer[2] = 0x44;
+//                    buffer[3] = 0x03;
+//
+//                    short iw = (short) w;
+//                    short ih = (short) h;
+//                    buffer[4] = (byte) (iw >> 8);
+//                    buffer[5] = (byte) (iw);
+//                    buffer[6] = (byte) (ih >> 8);
+//                    buffer[7] = (byte) (ih);
+//                    buffer[8] = (byte) q;
+//                    buffer[9] = (byte) finalC;
+//                    buffer[10] = (byte) Integer.parseInt(maxrle.getText());
+//                    if (aCEE.isSelected()) {
+//                        buffer[11] = (byte) 0x01;
+//                    }
+//                    int pos = 16;
+//                    for (int y = 0; y < h; y++) {
+//                        int finalY = y;
+//                        for (int x = 0; x < w; x++) {
+//                            buffer[pos++] = (byte) (pr.getColor(x, y).getBrightness() * 254.0);
+//                            p++;
+//                            if (p % 128 == 0) {
+//                                updateProgress(p, pmax);
+//                            }
+//                        }
+//                        Platform.runLater(() -> {
+//                            for (int tx = 0; tx < w; tx++) {
+//                                temp.getPixelWriter().setColor(tx, finalY, Color.grayRgb(buffer[(finalY * w) + tx] & 0xFF));
+//                            }
+//                        });
+//                        requestDraw(temp);
+//                    }
+//                    for (int j = 0; j < h / q; j++) {
+//                        int y = j * q;
+//                        for (int i = 0; i < w / q; i++) {
+//                            int x = i * q;
+//                            try {
+//                                if (hue.isSelected()) {
+//                                    double cy = 0;
+//                                    double cx = 0;
+//                                    for (int iy = y; iy < y + q; iy++) {
+//                                        for (int ix = x; ix < x + q; ix++) {
+//                                            Color col = pr.getColor(ix, iy);
+//                                            double r = Math.toRadians(col.getHue());
+//                                            double w = col.getSaturation();
+//                                            cy += w * Math.sin(r);
+//                                            cx += w * Math.cos(r);
+//                                        }
+//                                    }
+//                                    double v = Math.toDegrees(Math.atan2(cy, cx));
+//                                    if (v < 0) v += 360;
+//                                    buffer[pos++] = (byte) (v * (255.0 / 360.0));
+//                                } else {
+//                                    buffer[pos++] = (byte) (pr.getColor(x, y).getHue() * (255.0 / 360.0));
+//                                }
+//                            } catch (Exception ex) {
+//                                buffer[pos++] = buffer[pos - 1];
+//                            }
+//                            p++;
+//                            if (p % 128 == 0) {
+//                                updateProgress(p, pmax);
+//                            }
+//                        }
+//                        int finalPos = pos;
+//                        int row = finalPos - (w / q - 1);
+//                        Platform.runLater(() -> {
+//                            for (int tx = 0; tx < w; tx++) {
+//                                int sample = row + (tx / q);
+//                                int val = 16 + y * w + tx;
+//                                temp.getPixelWriter().setColor(tx, y, Color.hsb((buffer[sample] & 0xFF) * (360.0 / 255.0), 1, (double) (buffer[val] & 0xFF) / 255));
+//                            }
+//                        });
+//                        requestDraw(temp);
+//                    }
+//                    for (int j = 0; j < h / q; j++) {
+//                        int y = j * q;
+//                        for (int i = 0; i < w / q; i++) {
+//                            int x = i * q;
+//                            try {
+//                                if (sat.isSelected()) {
+//                                    int sum = 0;
+//                                    for (int iy = y; iy < y + q; iy++) {
+//                                        for (int ix = x; ix < x + q; ix++) {
+//                                            Color col = pr.getColor(ix, iy);
+//                                            sum += (int) (col.getSaturation() * 254.0);
+//                                        }
+//                                    }
+//                                    buffer[pos++] = (byte) (sum / (q * q));
+//                                } else {
+//                                    buffer[pos++] = (byte) (pr.getColor(x, y).getSaturation() * 254.0);
+//                                }
+//                            } catch (Exception ex) {
+//                                buffer[pos++] = buffer[pos - 1];
+//                            }
+//                            p++;
+//                            if (p % 128 == 0) {
+//                                updateProgress(p, pmax);
+//                            }
+//                        }
+//                        int finalPos = pos;
+//                        int row = finalPos - (w / q);
+//                        Platform.runLater(() -> {
+//                            Color recovery = Color.GREEN;
+//                            for (int ty = y; ty < y + q; ty++) {
+//                                for (int tx = 0; tx < w; tx++) {
+//                                    int sample = row + (tx / q);
+//                                    int val = 16 + y * w + tx;
+//
+//                                    try {
+//                                        recovery = Color.hsb((buffer[sample - ss] & 0xFF) * (360.0 / 255.0), (double) (buffer[sample] & 0xFF) / 255, (double) (buffer[val] & 0xFF) / 255);
+//
+//                                    } catch (Exception ignore) {
+//                                    }
+//                                    temp.getPixelWriter().setColor(tx, ty, recovery);
+//                                }
+//                            }
+//                        });
+//                        requestDraw(temp);
+//                    }
+//                    updateMessage("Compressing...");
+//                    boolean doCEE = (finalC != 0);
+//                    updateProgress(-1, 0);
+//                    int e;
+//                    try {
+//                        e = Integer.parseInt(maxrle.getText());
+//                    } catch (Exception ex) {
+//                        e = 0;
+//                    }
+//
+//                    updateMessage("Compressing...\nPreparing...");
+//                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+//
+//                    int vStart = 16;
+//                    int hStart = vStart + w * h;
+//                    int sStart = hStart + (w / q) * (h / q);
+//                    for (int i = 0; i < buffer.length; i++) {
+//                        updateProgress(i, buffer.length);
+//                        updateMessage("Compressing...\n" + i + "/" + buffer.length + " Bytes");
+//
+//                        int run = 1;
+//                        if (i > 15) {
+//                            if (!doCEE) {
+//                                while (i + run < buffer.length && buffer[i + run] == buffer[i] && run < e) {
+//                                    run++;
+//                                }
+//                            } else {
+//                                while (i + run < buffer.length && Math.abs(buffer[i + run] - buffer[i]) <= finalC && run < e) {
+//                                    run++;
+//                                }
+//
+//                            }
+//                        }
+//                        if (run >= 3) {
+//                            byte old;
+//                            if (aCEE.isSelected()) {
+//                                List<Byte> pixels = new ArrayList<>();
+//                                for (int j = i; j < i + run; j++) {
+//                                    pixels.add(buffer[j]);
+//                                }
+//                                if (i > hStart && i < sStart) {
+//                                    double cx = 0.0;
+//                                    double cy = 0.0;
+//                                    for (Byte b : pixels) {
+//                                        cy += Math.sin(Math.toRadians((b & 0xff) * (360.0 / 255.0)));
+//                                        cx += Math.cos(Math.toRadians((b & 0xff) * (360.0 / 255.0)));
+//                                    }
+//                                    double v = Math.toDegrees(Math.atan2(cy, cx));
+//                                    if (v < 0) v += 360;
+//                                    old = (byte) (v * (255.0 / 360.0));
+//                                } else {
+//                                    long sum = 0;
+//                                    for (Byte b : pixels) {
+//                                        sum += Byte.toUnsignedInt(b);
+//                                    }
+//                                    double avg = (double) sum / pixels.size();
+//
+//                                    old = (byte) avg;
+//                                }
+//                            } else {
+//                                old = buffer[i];
+//                            }
+//                            output.write((byte) 0xff);
+//                            output.write(old);
+//                            output.write((byte) run);
+//
+//                            i += run - 1;
+//                        } else if (buffer[i] == (byte) 0xff) {
+//                            output.write((byte) 0xfe);
+//                        } else {
+//                            output.write(buffer[i]);
+//                        }
+//                    }
+//                    byte[] footer = new byte[36];
+//                    footer[0] = 0x4a;
+//                    footer[1] = 0x45;
+//                    footer[2] = 0x4e;
+//                    footer[3] = 0x44;
+//                    output.write(footer);
+//                    updateMessage("Writing to file...");
+//                    fos.write(output.toByteArray());
+//                    updateMessage("Done");
+//                } catch (Exception ex) {
+//                    System.err.println("smth done messed up");
+//                    System.err.println(Arrays.toString(ex.getStackTrace()));
+//                    throwError(ex);
+//                    throw ex;
+//                }
+//                onDecodeClick(out.getPath());
+//                p = pmax;
+//                updateProgress(p, pmax);
+//                updateValue(false);
+//                return null;
+//            }
+//        };
+//        label.textProperty().unbind();
+//        label.textProperty().bind(encode.messageProperty());
+//        progress.progressProperty().unbind();
+//        progress.progressProperty().bind(encode.progressProperty());
+//        progress.visibleProperty().unbind();
+//        progress.visibleProperty().bind(encode.valueProperty());
+//        new Thread(encode).start();
     }
 
     private void requestDraw(WritableImage temp) {
@@ -443,11 +482,11 @@ public class AppController {
 
     public void e(KeyEvent keyEvent) {
         if (keyEvent.getCode() == KeyCode.F3) {
-            throwError(new Exception("intentional crash"));
+            throwError(new Exception("intentional crash"),"");
         }
     }
 
-    public void throwError(Exception e) {
+    public void throwError(Exception e, String extra) {
         List<String> titles = List.of(
                 "Why did you do that",
                 "Smth done messed up",
@@ -499,6 +538,7 @@ public class AppController {
                 if (e.getMessage().equals("Invalid Format")) {
                     controller.info.setText("Invalid Format: the file is not a valid JIF image file");
                 }
+                controller.info.setText(controller.info.getText() + "\n" + extra);
             } catch (IOException ex) {
                 ex.printStackTrace();
             }
@@ -514,121 +554,46 @@ public class AppController {
         Task<Boolean> decode = new Task<>() {
             @Override
             protected Boolean call() throws IOException {
-
-                try {
-                    updateValue(true);
-                    updateMessage("Prepare for decode");
-                    FileInputStream fis = new FileInputStream(p);
-                    updateMessage("Image info \nSize: " + new File(p).length() + "\n");
-                    byte[] rawbuffer = fis.readAllBytes();
-                    byte[] buffer = decomp(rawbuffer);
-                    int posmax = buffer.length;
-                    if (
-                            buffer[0] == 0x4a
-                                    && buffer[1] == 0x55
-                                    && buffer[2] == 0x44
-                    ) {
-                        System.out.println("found correct format - attempting decode...");
-                        int w = (((buffer[4] & 0xFF) << 8) | (buffer[5] & 0xFF));
-                        int h = (((buffer[6] & 0xFF) << 8) | (buffer[7] & 0xFF));
-                        int q = buffer[8] & 0xff;
-                        int c = buffer[9] & 0xFF;
-                        System.out.println("using subsample multiplier of " + q);
-                        WritableImage newImage = new WritableImage(w, h);
-                        int pos = 16;
-                        updateMessage("Decoding value data...");
-                        for (int y = 0; y < h; y++) {
-                            List<Byte> lineBuffer = new ArrayList<>();
-                            for (int x = 0; x < w; x++) {
-
-                                int b = buffer[pos] & 0xFF;
-
-                                lineBuffer.add(buffer[pos]);
-                                pos++;
-                                if (pos % 128 == 0) {
-                                    updateProgress(pos, posmax);
-                                }
-                            }
-                            valueBuffer.add(lineBuffer);
+                try (FileInputStream fis = new FileInputStream(p)) {
+                    byte[] rawFile = fis.readAllBytes();
+                    System.out.println(Arrays.toString(rawFile));
+                    BufferedImage decoded = Jif.decode(rawFile, new Jif.CodecInterface() {
+                        @Override
+                        public void progressNumbers(int p, int pmax) {
+                            updateProgress(p, pmax);
                         }
-                        updateMessage("Decoding hue data...");
-                        for (int j = 0; j < h / q; j++) {
-                            int y = j * q;
-                            List<Byte> lineBuffer = new ArrayList<>();
-                            for (int i = 0; i < w / q; i++) {
-                                if (pos % 128 == 0) {
-                                    updateProgress(pos, posmax);
-                                }
-                                for (int z = 0; z < q; z++) {
-                                    lineBuffer.add(buffer[pos]);
-                                }
-                                pos++;
-                            }
-                            for (int z = 0; z < q; z++) {
-                                hueBuffer.add(lineBuffer);
-                            }
-                        }
-                        updateMessage("Decoding saturation data...");
-                        for (int j = 0; j < h / q; j++) {
-                            int y = j * q;
-                            List<Byte> lineBuffer = new ArrayList<>();
-                            for (int i = 0; i < w / q; i++) {
-                                int x = i * q;
 
-                                if (pos % 128 == 0) {
-                                    updateProgress(pos, posmax);
-                                }
-                                for (int z = 0; z < q; z++) {
-                                    lineBuffer.add(buffer[pos]);
-                                }
-                                pos++;
-                            }
-                            for (int z = 0; z < q; z++) {
-                                satBuffer.add(lineBuffer);
-                            }
+                        @Override
+                        public void progressText(String m) {
+                            updateMessage(m);
                         }
-                        int cw = 0;
-                        int ch = 0;
-                        updateMessage("Rendering");
-                        updateProgress(-1, 0);
-                        for (int y = 0; y < h; y++) {
-                            for (int x = 0; x < w; x++) {
-                                int val = 0;
-                                int hue = 0;
-                                int sat = 0;
-                                try {
-                                    val = valueBuffer.get(y).get(x) & 0xFF;
-                                    hue = hueBuffer.get(y).get(x) & 0xFF;
-                                    sat = satBuffer.get(y).get(x) & 0xFF;
-                                } catch (IndexOutOfBoundsException ignored) {}
 
-                                pos++;
-                                if (pos % 128 == 0) {
-                                    updateProgress(pos, posmax);
-                                }
-                                newImage.getPixelWriter().setColor(x, y, Color.hsb((double) hue * (360.0 / 255.0), Math.clamp((double) sat / 254, 0, 1.0), (double) val / 254));
-                            }
+                        @Override
+                        public void working(boolean w) {
+                            updateValue(w);
                         }
-                        if (newImage.getWidth() > canvas.getWidth() || newImage.getHeight() > canvas.getHeight() || newImage.getWidth() < canvas.getWidth() || newImage.getHeight() < canvas.getHeight()) {
-                            cw = (int) canvas.getWidth();
-                            float wr = (float) (cw / newImage.getWidth());
-                            ch = (int) (newImage.getHeight() * wr);
+
+                        @Override
+                        public void error(Exception err, String extra) {
+                            throwError(err, extra);
                         }
-                        image = newImage;
-                        canvas.getGraphicsContext2D().clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
-                        canvas.getGraphicsContext2D().drawImage(newImage, 0, 0, cw, ch);
-                        updateMessage("Done \nSize: " + w + "x" + h + " Fancy CEE: " + buffer[11] + "\nSubsampling: " + q + " CEE: " + c + "\nMax RLE length: " + (buffer[10] & 0xFF));
-                    } else {
-                        updateMessage("Invalid Format");
-                        throwError(new Exception("Invalid Format"));
+                    });
+
+                    int cw = 0;
+                    int ch = 0;
+                    Image newImage = SwingFXUtils.toFXImage(decoded, null);
+                    if (newImage.getWidth() > canvas.getWidth() || newImage.getHeight() > canvas.getHeight() || newImage.getWidth() < canvas.getWidth() || newImage.getHeight() < canvas.getHeight()) {
+                        cw = (int) canvas.getWidth();
+                        float wr = (float) (cw / newImage.getWidth());
+                        ch = (int) (newImage.getHeight() * wr);
                     }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    System.err.println(e.getMessage());
-                    throwError(e);
+                    image = newImage;
+                    canvas.getGraphicsContext2D().clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
+                    canvas.getGraphicsContext2D().drawImage(newImage, 0, 0, cw, ch);
+
+                    updateValue(false);
+                    return null;
                 }
-                updateValue(false);
-                return null;
             }
         };
         label.textProperty().unbind();
@@ -642,6 +607,7 @@ public class AppController {
         valueBuffer.clear();
         hueBuffer.clear();
         satBuffer.clear();
+
     }
 
     public void onExport(MouseEvent mouseEvent) {
