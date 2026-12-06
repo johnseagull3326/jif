@@ -8,7 +8,7 @@ plugins {
     id("org.beryx.jlink") version "3.2.1"
 }
 group = "johnseagull"
-version = "2.0"
+version = "2.0.1"
 
 repositories {
     mavenCentral()
@@ -55,8 +55,15 @@ jlink {
         name = "app"
     }
     jpackage {
-        imageName = "JIF ${project.version}"
+        imageName = "JIF"
+        installerName = "JIF"
+        appVersion = project.version.toString()
         installerType = "exe"
+        installerOptions = listOf(
+            "--win-menu",
+            "--win-shortcut",
+            "--win-dir-chooser",
+            "--win-upgrade-uuid", "9b3ee8c1-43c6-47d7-a35f-0475f23f1271"
+        )
     }
-
 }

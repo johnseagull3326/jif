@@ -39,6 +39,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -156,9 +158,12 @@ public class JifApplication extends Application {
         stage.setMinHeight(600);
         stage.setTitle("JIF encoder / decoder");
 
+        Path configDir = Path.of(System.getenv("APPDATA"), "JIF");
+        Files.createDirectories(configDir);
         figManager = new FigManager();
         figs = new Figs();
         figManager.setLogger(LOGGER);
+        figManager.setPath(configDir +"/");
         figManager.init("jif","5",figs);
 
         figs = (Figs) FigManager.FIGS;
