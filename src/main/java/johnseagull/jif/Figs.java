@@ -9,4 +9,5 @@ public class Figs extends johnseagull.figManager.Figs {
     public IntFig maxRunLength = new IntFig("max_run_length","",255,0,255);
     public BooleanFig averagedSubsampling = new BooleanFig("average_subsampling","",true);
     public BooleanFig averagedCloseEnoughEncoding = new BooleanFig("average_close_enough_encoding","",true);
+    public StringFig lastPath = new StringFig("path","","",Integer.MAX_VALUE);
 }

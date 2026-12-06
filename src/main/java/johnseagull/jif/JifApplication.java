@@ -17,10 +17,7 @@ import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseEvent;
-import javafx.scene.input.ScrollEvent;
+import javafx.scene.input.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
@@ -28,6 +25,7 @@ import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Scale;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.converter.IntegerStringConverter;
 import johnseagull.figManager.FigManager;
@@ -326,9 +324,29 @@ public class JifApplication extends Application {
         controlsBackground.getChildren().add(controls);
 
         path =  new TextField();
-        path.setPromptText("File path");
+        path.setPromptText("Paste file path or double click for file picker.");
         path.setFocusTraversable(false);
         path.setStyle("-fx-prompt-text-fill: rgb(200,200,200); -fx-background-color: rgb(0,0,0,0.4); -fx-control-inner-background: rgb(0,0,0,0); -fx-background: transparent;");
+        path.setOnMouseClicked(mouseEvent -> {
+            if(mouseEvent.getButton().equals(MouseButton.PRIMARY)){
+                if(mouseEvent.getClickCount() == 2){
+                    FileChooser fileChooser = new FileChooser();
+                    fileChooser.setTitle("Open Resource File");
+                    fileChooser.getExtensionFilters().addAll(
+                            new FileChooser.ExtensionFilter("Image Files", "*.png", "*.jpg", "*.webp","*.jpeg","*.bmp")
+                    );
+                    if (!figs.lastPath.value.isBlank()) {
+                        fileChooser.setInitialDirectory(new File(figs.lastPath.value));
+                    }
+                    File selectedFile = fileChooser.showOpenDialog(stage);
+                    if (selectedFile != null) {
+                        figs.lastPath.value = selectedFile.getParentFile().toString();
+                        figManager.save("jif");
+                        path.setText(selectedFile.getAbsolutePath());
+                    }
+                }
+            }
+        });
 
         controlsBackground.getChildren().add(path);
 
@@ -459,69 +477,82 @@ public class JifApplication extends Application {
         } catch (NumberFormatException e) {
             e.printStackTrace();
         }
-        PixelReader pr = image.getPixelReader();
-
         canvas.getGraphicsContext2D().clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
         int finalC = c;
         File source = new File(path.getText().replace("\"", ""));
-        File out = new File(source.getParentFile(), source.getName().replaceFirst("\\.[^.]+$", "") + ".jif");
-        Task<Boolean> encode = new Task<>() {
-            @Override
-            protected Boolean call() throws Exception {
-                try (FileOutputStream fos = new FileOutputStream(out)) {
-                    fos.write(Jif.encode(SwingFXUtils.fromFXImage(image, null), w, h, q, aSS.isSelected(), finalC, aCEE.isSelected(), Integer.parseInt(maxrle.getText()), new Jif.CodecInterface() {
-                        @Override
-                        public void progressNumbers(int p, int pmax) {
-                            updateProgress(p, pmax);
-                        }
-                        @Override
-                        public void progressText(String m) {
-                            updateMessage(m);
-                        }
-                        @Override
-                        public void working(boolean w) {
-                            updateValue(w);
-                        }
-                        @Override
-                        public void canvasUpdate(BufferedImage img) {
-                            requestDraw(SwingFXUtils.toFXImage(img, null));
-                        }
-                        @Override
-                        public void error(Exception err, String extra) {
-                            throwError(err, extra);
-                        }
-                        @Override
-                        public void finish() {
-                            Platform.runLater(() -> {
-                                onDecodeClick(out.getPath());
-                            });
-                        }
-                    }));
-                } catch (Exception ex) {
-                    System.err.println("smth done messed up");
-                    System.err.println(Arrays.toString(ex.getStackTrace()));
-                    throwError(ex,"");
+        File out = new File(source.getParentFile(), source.getName().replaceFirst("\\.[^.]+$", "") + ".jif");;
+
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Save JIF file");
+        fileChooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("JIF", "*.jif")
+        );
+
+        fileChooser.setInitialDirectory(out.getParentFile());
+        fileChooser.setInitialFileName(out.getName());
+        File selectedFile = fileChooser.showSaveDialog(s);
+        if (selectedFile != null) {
+            out = new File(selectedFile.getParentFile(), selectedFile.getName());
+
+            File finalOut = out;
+            Task<Boolean> encode = new Task<>() {
+                @Override
+                protected Boolean call() throws Exception {
+                    try (FileOutputStream fos = new FileOutputStream(finalOut)) {
+                        fos.write(Jif.encode(SwingFXUtils.fromFXImage(image, null), w, h, q, aSS.isSelected(), finalC, aCEE.isSelected(), Integer.parseInt(maxrle.getText()), new Jif.CodecInterface() {
+                            @Override
+                            public void progressNumbers(int p, int pmax) {
+                                updateProgress(p, pmax);
+                            }
+                            @Override
+                            public void progressText(String m) {
+                                updateMessage(m);
+                            }
+                            @Override
+                            public void working(boolean w) {
+                                updateValue(w);
+                            }
+                            @Override
+                            public void canvasUpdate(BufferedImage img) {
+                                requestDraw(SwingFXUtils.toFXImage(img, null));
+                            }
+                            @Override
+                            public void error(Exception err, String extra) {
+                                throwError(err, extra);
+                            }
+                            @Override
+                            public void finish() {
+
+                            }
+                        }));
+                    } catch (Exception ex) {
+                        System.err.println("smth done messed up");
+                        System.err.println(Arrays.toString(ex.getStackTrace()));
+                        throwError(ex,"");
+                    }
+                    return null;
                 }
-                return null;
-            }
-        };
-        label.textProperty().unbind();
-        label.textProperty().bind(encode.messageProperty());
-        progress.progressProperty().unbind();
-        progress.progressProperty().bind(encode.progressProperty());
-        progress.visibleProperty().unbind();
-        progress.visibleProperty().bind(encode.valueProperty());
-        new Thread(encode).start();
-        encode.setOnSucceeded(event -> {
-            String l = label.textProperty().get();
+            };
             label.textProperty().unbind();
-            label.setText(l);
+            label.textProperty().bind(encode.messageProperty());
             progress.progressProperty().unbind();
+            progress.progressProperty().bind(encode.progressProperty());
             progress.visibleProperty().unbind();
-        });
+            progress.visibleProperty().bind(encode.valueProperty());
+            new Thread(encode).start();
+            encode.setOnSucceeded(event -> {
+                String l = label.textProperty().get();
+                label.textProperty().unbind();
+                label.setText(l);
+                progress.progressProperty().unbind();
+                progress.visibleProperty().unbind();
+                onDecodeClick(finalOut.getPath());
+            });
+        }
+
+
 
     }
-
     private void requestDraw(WritableImage temp) {
         if (redrawPending.compareAndSet(false, true)) {
             Platform.runLater(() -> {
