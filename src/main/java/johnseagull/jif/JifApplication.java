@@ -333,7 +333,7 @@ public class JifApplication extends Application {
                     FileChooser fileChooser = new FileChooser();
                     fileChooser.setTitle("Open Resource File");
                     fileChooser.getExtensionFilters().addAll(
-                            new FileChooser.ExtensionFilter("Image Files", "*.png", "*.jpg", "*.webp","*.jpeg","*.bmp")
+                            new FileChooser.ExtensionFilter("Image Files", "*.png", "*.jpg", "*.webp","*.jpeg","*.bmp","*.jif")
                     );
                     if (!figs.lastPath.value.isBlank()) {
                         fileChooser.setInitialDirectory(new File(figs.lastPath.value));
@@ -343,6 +343,7 @@ public class JifApplication extends Application {
                         figs.lastPath.value = selectedFile.getParentFile().toString();
                         figManager.save("jif");
                         path.setText(selectedFile.getAbsolutePath());
+                        onLoadClick();
                     }
                 }
             }
