@@ -337,14 +337,34 @@ public class JifApplication extends Application {
         tooltip.setPadding(new Insets(5));
         tooltip.setManaged(false);
         root.getChildren().add(tooltip);
+
+        Pane firstTime = new Pane();
+        firstTime.setBackground(new Background(new BackgroundFill(Color.rgb(0,0,0,0.5), null, null)));
+
+        Label firstTimeLabel = new Label("Welcome to JIF!\n\nJIF (JohnSeagull Image Format) is an experimental image codec that supports various levels of compression. Things are still being worked out so expect some stuff to not work or work in an odd way.\n\nThat's all! Click anywhere to exit this prompt.");
+        firstTimeLabel.setStyle("-fx-text-fill: white; -fx-background-color: rgb(0,0,0,0.5);");
+        firstTimeLabel.setPadding(new Insets(25));
+        firstTimeLabel.setWrapText(true);
+        firstTimeLabel.setPrefSize(scene.getWidth()-400,scene.getHeight()-400);
+        firstTimeLabel.relocate(200,200);
+        firstTimeLabel.setMouseTransparent(true);
+        firstTime.setVisible(figs.firstTime.value);
+        firstTime.setOnMouseClicked(event -> {
+            figs.firstTime.value = !figs.firstTime.value;
+            firstTime.setVisible(figs.firstTime.value);
+        });
+
+        firstTime.getChildren().add(firstTimeLabel);
+
+
+        root.getChildren().add(firstTime);
+        root.setAlignment(Pos.CENTER);
+
         stage.setScene(scene);
         stage.show();
         initialize();
-        if(figs.firstTime.value){
-            figs.firstTime.value = false;
-            FigManager.save("jif");
-            System.out.println("e");
-        }
+
+
     }
 
 
