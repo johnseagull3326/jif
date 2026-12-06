@@ -8,7 +8,7 @@ plugins {
     id("org.beryx.jlink") version "3.2.1"
 }
 group = "johnseagull"
-version = "1.2"
+version = "2.0"
 
 repositories {
     mavenCentral()
