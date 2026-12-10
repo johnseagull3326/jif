@@ -1,6 +1,6 @@
-Just a random personal project I work on every now and then.
+# JIF - JohnSeagull Image Format
 
-It's a pretty basic image codec that is very customizable. I don't expect this to compete with major formsts, but it is entertaining to work on it and watch it spectacularly fail sometimes.
+JIF a pretty basic image codec that is very customizable. I don't expect this to compete with major formsts, but it is entertaining to work on it and watch it spectacularly fail sometimes.
 
 ## Features:
 
@@ -10,9 +10,9 @@ It's a pretty basic image codec that is very customizable. I don't expect this t
 - Width and Height stored as big-endian shorts
 - 8 extra flags for various information for the decoder.
 
-### Hue / Saturation Subsampling
+### Chroma Subsampling
 
-Hue and saturation data is stored at a variable ratio to the value data. There is a quirk that if the two are not evenly divisible, there will be monochrome strips at the right and bottom edge. Fancy subsampling makes the encoder use the average of the subsampling block instead of the top left one.
+Blue Chroma and Read Chroma data is stored at a variable ratio to the value data.
 
 ### RLE
 
@@ -25,3 +25,17 @@ Takes pixels with variably similar values and merges them into a RLE run using t
 ### The app itself
 
 Powered by JavaFX, the app has a user-friendly design with very granular encoding settings and an option to export a bitmap file from a compressed .jif file.
+
+
+## Building:
+
+To build this app on your own machine, clone the repository and run the build command for your desired package.
+
+For a portable build, run this:
+```ps
+./gradlew jPackageImage -Pportable=true
+```
+For an installable build, run this:
+```ps
+./gradlew jPackage  
+```
