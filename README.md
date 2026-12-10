@@ -5,8 +5,8 @@ JIF a pretty basic image codec that is very customizable. I don't expect this to
 ## Features:
 
 ### 16 Byte header
-
-- 4 magic bytes for identification 
+- 3 magic bytes for identification - `0x4A 0x55 0x44`
+- 1 version byte - currently `0x05`
 - Width and Height stored as big-endian shorts
 - 8 extra flags for various information for the decoder.
 
