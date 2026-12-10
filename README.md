@@ -39,3 +39,13 @@ For an installable build, run this:
 ```ps
 ./gradlew jPackage  
 ```
+
+## Dependancies
+
+- GSON 2.11
+- [FigManager](https://github.com/johnseagull3326/figmanager) 3.0
+- JavaFX 21.0.6
+  - `javafx.controls`
+  - `javafx.swing`
+  - `javafx.fxml`
+- Java 21
