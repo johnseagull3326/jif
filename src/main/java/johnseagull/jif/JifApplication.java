@@ -39,6 +39,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -131,6 +132,8 @@ public class JifApplication extends Application {
         });
     }
 
+
+
     @Override
     public void stop() throws Exception {
         figs.subsamplingFactor.value = Integer.parseInt(quality.getText());
@@ -156,7 +159,14 @@ public class JifApplication extends Application {
         stage.setMinHeight(600);
         stage.setTitle("JIF encoder / decoder");
 
-        Path configDir = Path.of(System.getenv("APPDATA"), "JIF");
+
+        boolean p = Boolean.getBoolean("app.portable");
+        Path configDir;
+        if (p) {
+            configDir = Paths.get(System.getProperty("app.rootDir"));
+        } else {
+            configDir = Path.of(System.getenv("APPDATA"), "JIF");
+        }
         Files.createDirectories(configDir);
         figManager = new FigManager();
         figs = new Figs();

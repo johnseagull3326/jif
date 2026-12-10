@@ -1,4 +1,4 @@
-
+val isPortable = project.findProperty("portable")?.toString()?.toBoolean() ?: false
 
 plugins {
     java
@@ -59,6 +59,19 @@ jlink {
         installerName = "JIF"
         appVersion = project.version.toString()
         installerType = "exe"
+        skipInstaller = isPortable
+
+        jvmArgs = if (isPortable) {
+            listOf(
+                "-Dapp.portable=true",
+                "-Dapp.rootDir=\$ROOTDIR"
+            )
+        } else {
+            listOf(
+                "-Dapp.portable=false"
+            )
+        }
+
         installerOptions = listOf(
             "--win-menu",
             "--win-shortcut",
