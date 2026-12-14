@@ -41,7 +41,8 @@ For an installable build, run this:
 ```
 
 ## Dependancies
-
+> [!NOTE]
+> These are only required if you're building the app yourself. Packages from the GitHub Releases will include these.
 - GSON 2.11
 - [FigManager](https://github.com/johnseagull3326/figmanager) 3.0
 - JavaFX 21.0.6
@@ -49,3 +50,4 @@ For an installable build, run this:
   - `javafx.swing`
   - `javafx.fxml`
 - Java 21
+
